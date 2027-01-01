@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 240" role="img" aria-label="bashcam">
+<path d="M92 20h72l-10 40h-52z" fill="#171C22"/>
+<rect x="16" y="52" width="224" height="172" rx="44" fill="#171C22"/>
+<circle cx="120" cy="138" r="68" fill="#FFB84D"/>
+<path d="M114 104L80 138l34 34M160 104l-34 34 34 34" fill="none" stroke="#171C22" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="210" cy="84" r="11" fill="#FF5A4D"/>
+</svg>
