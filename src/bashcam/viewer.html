@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<title>bashcam</title>
+<style>
+:root {
+  color-scheme: dark;
+  --road: #14181d; --panel: #1b2027; --raise: #232a33; --rule: #303944;
+  --text: #dde3ea; --dim: #8f9cab; --faint: #5f6c7b;
+  --amber: #ffb84d; --amber-wash: #ffb84d1f; --on-amber: #1b1408; --red: #ff6b5e; --red-wash: #ff6b5e24;
+  --green: #7fcf9a; --blue: #8fbdf0; --violet: #c3a6f2;
+  --mono: ui-monospace, "SF Mono", "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --road: #e9edf1; --panel: #fbfcfd; --raise: #eef2f6; --rule: #d0d8e0;
+    --text: #1d2630; --dim: #566473; --faint: #8794a2;
+    --amber: #a85f00; --amber-wash: #ffb84d3d; --on-amber: #ffffff; --red: #c4291c; --red-wash: #c4291c17;
+    --green: #1f7a45; --blue: #1f5fa8; --violet: #6c3fb5;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body {
+  display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--road); color: var(--text); font: 14px/1.45 var(--sans);
+}
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; border-radius: 4px; }
+code, pre, .mono { font-family: var(--mono); font-size: 13px; }
+h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--dim); }
+.badge { padding: 1px 8px; border-radius: 4px; font: 600 12px/20px var(--mono); white-space: nowrap; background: var(--raise); color: var(--dim); }
+.badge.bad { background: var(--red-wash); color: var(--red); }
+.badge.good { color: var(--green); }
+
+header { display: flex; align-items: center; gap: 12px; padding: 10px 16px; flex-wrap: wrap; }
+header .name { font: 600 15px/1.4 var(--mono); overflow-wrap: anywhere; }
+header .meta { color: var(--dim); font-size: 13px; }
+header .spring { flex: 1; }
+.rec { width: 9px; height: 9px; border-radius: 50%; background: var(--red); flex: none; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 36%); gap: 8px; padding: 0 8px; min-height: 0; }
+.panel { background: var(--panel); border: 1px solid var(--rule); border-radius: 8px; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.panel > h2, .panel > .bar { padding: 8px 12px; border-bottom: 1px solid var(--rule); flex: none; }
+.panel[hidden] { display: none; }
+.left, .right { display: grid; gap: 8px; min-height: 0; }
+.left { grid-template-rows: auto minmax(0, 1fr); }
+.left.clean { grid-template-rows: minmax(0, 1fr); }
+.right { grid-template-rows: auto minmax(0, 1.3fr) minmax(0, 1fr); }
+.scroll { overflow: auto; min-height: 0; flex: 1; }
+
+#problems { max-height: 168px; }
+#problems button { display: grid; grid-template-columns: minmax(58px, max-content) minmax(0, 1fr); gap: 8px; width: 100%; padding: 5px 12px; border-left: 3px solid transparent; }
+#problems button:hover { background: var(--raise); }
+#problems button.on { border-left-color: var(--red); background: var(--red-wash); }
+#problems .where { color: var(--dim); font: 12px/20px var(--mono); }
+#problems .cmd { display: block; color: var(--dim); font: 12px/18px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.tabs { display: flex; gap: 4px; overflow-x: auto; }
+.tabs button { padding: 1px 8px; border-radius: 4px; font: 12px/20px var(--mono); color: var(--dim); white-space: nowrap; }
+.tabs button[aria-pressed="true"] { background: var(--raise); color: var(--text); }
+#source { padding: 8px 0; }
+.ln { display: grid; grid-template-columns: 44px 40px max-content; min-width: 100%; width: max-content; font: 13px/21px var(--mono); white-space: pre; border-left: 3px solid transparent; }
+.ln .no { text-align: right; color: var(--faint); padding-right: 10px; user-select: none; }
+.ln .hits { color: var(--faint); font-size: 11px; user-select: none; }
+.ln.ran { cursor: pointer; }
+.ln.ran .no { color: var(--dim); }
+.ln.ran:hover { background: var(--raise); }
+.ln.flag .no { color: var(--red); font-weight: 700; }
+.ln.on { background: var(--amber-wash); border-left-color: var(--amber); }
+.ghost { color: var(--dim); font-style: italic; padding: 0 16px 0 28px; }
+.ghost .none { color: var(--red); font-style: normal; font-weight: 600; }
+.k { color: var(--violet); } .s { color: var(--green); } .v { color: var(--blue); } .c { color: var(--faint); }
+
+#now { padding: 10px 12px; display: grid; gap: 8px; }
+#now pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 126px; overflow: auto; font-size: 14px; }
+#now .facts { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--dim); font-size: 13px; }
+#now .why { color: var(--red); font-weight: 600; }
+
+#vars button { display: grid; grid-template-columns: minmax(90px, 34%) minmax(0, 1fr); gap: 10px; width: 100%; padding: 3px 12px; font: 13px/20px var(--mono); border-left: 3px solid transparent; }
+#vars button:hover { background: var(--raise); }
+#vars .name { color: var(--blue); overflow-wrap: anywhere; }
+#vars .val { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: hidden; }
+#vars .changed { background: var(--amber-wash); border-left-color: var(--amber); }
+#vars del { color: var(--faint); }
+#vars .void { color: var(--faint); font-style: italic; }
+.hint { color: var(--faint); padding: 10px 12px; font-size: 13px; }
+#out { margin: 0; padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 20px; color: var(--dim); }
+#out .err { color: var(--red); }
+#out .cur { color: var(--text); background: var(--amber-wash); }
+
+footer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 10px 16px 12px; }
+.keys { display: flex; gap: 4px; }
+.keys button { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 6px; background: var(--raise); }
+.keys button:hover { background: var(--rule); }
+.keys svg { width: 16px; height: 16px; fill: currentColor; }
+.keys .play { background: var(--amber); color: var(--on-amber); }
+.keys .play:hover { background: var(--amber); filter: brightness(1.08); }
+.track { position: relative; height: 40px; }
+.track canvas { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 4px; }
+.track input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; }
+.track input:focus-visible + .ring { position: absolute; inset: -3px; border: 2px solid var(--amber); border-radius: 6px; pointer-events: none; }
+#clock { font: 13px/1.4 var(--mono); color: var(--dim); text-align: right; min-width: 118px; font-variant-numeric: tabular-nums; }
+#clock b { color: var(--text); font-weight: 600; }
+
+@media (max-width: 820px) {
+  body { display: block; padding-bottom: 116px; height: auto; }
+  main { display: block; }
+  .shortcuts, header .spring { display: none; }
+  .left, .right { display: block; }
+  .panel { margin-bottom: 8px; max-height: 60vh; }
+  footer { position: fixed; inset: auto 0 0 0; background: var(--road); border-top: 1px solid var(--rule); grid-template-columns: 1fr auto; }
+  .track { grid-column: 1 / -1; grid-row: 1; }
+  .keys button { width: 44px; height: 44px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <span class="rec" aria-hidden="true"></span>
+  <span class="name" id="name"></span>
+  <span class="badge" id="exit"></span>
+  <span class="meta" id="meta"></span>
+  <span class="spring"></span>
+  <span class="meta shortcuts">← → step &nbsp; N next problem &nbsp; Space play</span>
+</header>
+<main>
+  <div class="left" id="left">
+    <section class="panel" id="problemsPanel"><h2 id="problemsTitle"></h2><div class="scroll" id="problems"></div></section>
+    <section class="panel"><div class="bar tabs" id="tabs"></div><div class="scroll" id="source" tabindex="0" aria-label="Source"></div></section>
+  </div>
+  <div class="right">
+    <section class="panel" id="now" aria-live="polite"></section>
+    <section class="panel"><h2>Variables</h2><div class="scroll" id="vars"></div></section>
+    <section class="panel"><h2>Output up to here</h2><div class="scroll" id="outScroll" tabindex="0" aria-label="Output"><pre id="out"></pre></div></section>
+  </div>
+</main>
+<footer>
+  <div class="keys">
+    <button id="bPrev" aria-label="Step back" title="Step back (←)"><svg viewBox="0 0 16 16"><path d="M3 2h2v12H3zM14 2v12L6 8z"/></svg></button>
+    <button id="bPlay" class="play" aria-label="Play" title="Play or pause (Space)"><svg viewBox="0 0 16 16"><path id="playIcon" d="M4 2l10 6-10 6z"/></svg></button>
+    <button id="bNext" aria-label="Step forward" title="Step forward (→)"><svg viewBox="0 0 16 16"><path d="M11 2h2v12h-2zM2 2v12l8-6z"/></svg></button>
+    <button id="bBug" aria-label="Next problem" title="Next problem (N)"><svg viewBox="0 0 16 16"><path d="M8 1l7.5 13.5H.5zM7 6v4h2V6zm0 5v2h2v-2z" fill-rule="evenodd"/></svg></button>
+  </div>
+  <div class="track"><canvas id="track"></canvas><input id="seek" type="range" min="0" step="1" aria-label="Step"><span class="ring"></span></div>
+  <div id="clock"></div>
+</footer>
+<script type="application/json" id="data">__BASHCAM_DATA__</script>
+<script>
+"use strict";
+const D = JSON.parse(document.getElementById("data").textContent);
+const S = D.steps, $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+let cur = 0, shownFile = -1, timer = null;
+
+/* ---------- state ---------- */
+const frames = new Map();
+function stateBefore(i) {
+  const chain = [];
+  let k = i;
+  while (k !== undefined && !frames.has(k)) { chain.push(k); k = S[k].p; }
+  let state = k === undefined ? {} : { ...frames.get(k) };
+  for (let j = chain.length - 1; j >= 0; j--) {
+    const s = S[chain[j]];
+    if (s.v) Object.assign(state, s.v);
+    if (s.x) for (const name of s.x) delete state[name];
+    if ((chain.length - j) % 250 === 0) frames.set(chain[j], { ...state });
+  }
+  return state;
+}
+const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const show = v => v === null || v === undefined ? "unset" : Array.isArray(v) ? "(" + v.map(([k, x]) => `[${k}]=${x}`).join(" ") + ")" : v === "" ? "empty" : v;
+const isVoid = v => v === null || v === undefined || v === "" || (Array.isArray(v) && !v.length);
+function lastWrite(i, name) {
+  for (let k = i; k !== undefined; k = S[k].p) {
+    const s = S[k];
+    if ((s.v && has(s.v, name)) || (s.x && s.x.includes(name))) return s.p;
+  }
+}
+
+/* ---------- source ---------- */
+const hits = D.files.map(() => new Map());
+S.forEach((s, i) => { if (!s.trap || s.fn) { const m = hits[s.f]; m.has(s.l) ? m.get(s.l).push(i) : m.set(s.l, [i]); } });
+// A line can hold several commands (a | b, $(c)), so "how often did it run" is the count
+// of its most frequent command.
+function runs(steps) { const n = {}; for (const i of steps) n[S[i].c] = (n[S[i].c] || 0) + 1; return Math.max(...Object.values(n)); }
+const flagged = D.files.map(() => new Set());
+D.findings.forEach(f => flagged[S[f.step].f].add(S[f.step].l));
+const TOKENS = /(#.*$)|("(?:[^"\\]|\\.)*"?|'[^']*'?)|(\$\{[^}]*\}|\$[\w@#?*!-])|\b(if|then|else|elif|fi|for|while|until|do|done|case|esac|in|function|local|return|exit|export|readonly|declare|trap|set|shift|source)\b/g;
+function paint(target, line) {
+  let at = 0;
+  for (const m of line.matchAll(TOKENS)) {
+    if (m[1] && m.index > 0 && !/\s/.test(line[m.index - 1])) continue;
+    if (m.index < at) continue;
+    target.append(line.slice(at, m.index));
+    if (m[2] && m[2][0] === '"') {
+      let p = 0;
+      const box = el("span", "s");
+      for (const v of m[2].matchAll(/\$\{[^}]*\}|\$\w+/g)) { box.append(m[2].slice(p, v.index), el("span", "v", v[0])); p = v.index + v[0].length; }
+      box.append(m[2].slice(p)); target.append(box);
+    } else target.append(el("span", m[1] ? "c" : m[2] ? "s" : m[3] ? "v" : "k", m[0]));
+    at = m.index + m[0].length;
+  }
+  target.append(line.slice(at));
+}
+let lines = [];
+function openFile(f) {
+  if (f === shownFile) return;
+  shownFile = f; lines = [];
+  const box = $("source"); box.replaceChildren();
+  [...$("tabs").children].forEach((b, i) => b.setAttribute("aria-pressed", i === f));
+  const text = D.files[f].text;
+  if (text === null || text === undefined) { box.append(el("p", "hint", "The source of this file was not readable after the run.")); return; }
+  text.replace(/\n$/, "").split("\n").forEach((line, n) => {
+    const row = el("div", "ln"), ran = hits[f].get(n + 1);
+    row.append(el("span", "no", n + 1), el("span", "hits", ran && runs(ran) > 1 ? "×" + runs(ran) : ""));
+    const code = el("span"); paint(code, line); row.append(code);
+    if (ran) { row.classList.add("ran"); row.title = "Jump to the next time this line runs"; row.onclick = () => go(ran.find(i => i > cur) ?? ran[0]); }
+    if (flagged[f].has(n + 1)) row.classList.add("flag");
+    lines[n + 1] = row; box.append(row);
+  });
+}
+D.files.forEach((f, i) => { const b = el("button", "", f.path.split("/").pop()); b.title = f.path; b.onclick = () => openFile(i); $("tabs").append(b); });
+
+/* ---------- output ---------- */
+const SGR = { 31: "--red", 32: "--green", 33: "--amber", 34: "--blue", 35: "--violet", 36: "--blue", 91: "--red", 92: "--green", 93: "--amber", 94: "--blue", 95: "--violet", 96: "--blue" };
+function ansi(target, text) {
+  let color = "", bold = false;
+  for (const part of text.split(/(\x1b\[[0-9;?]*[A-Za-z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\))/)) {
+    if (part.startsWith("\x1b")) {
+      const m = part.match(/^\x1b\[([0-9;]*)m$/);
+      if (m) for (const c of (m[1] || "0").split(";").map(Number)) { if (c === 0) { color = ""; bold = false; } else if (c === 1) bold = true; else if (c === 39) color = ""; else if (SGR[c]) color = SGR[c]; }
+    } else if (part) {
+      if (color || bold) { const s = el("span", "", part); if (color) s.style.color = `var(${color})`; if (bold) s.style.fontWeight = 700; target.append(s); } else target.append(part);
+    }
+  }
+}
+// Output is stored in the order it was written, so "up to here" means every piece whose
+// command had started by now, plus everything written before those pieces.
+const reach = []; { let top = -1; D.output.forEach(o => { top = Math.max(top, o[0]); reach.push(top); }); }
+function drawOutput() {
+  const box = $("out"); box.replaceChildren();
+  let end = 0; while (end < reach.length && reach[end] <= cur) end++;
+  let start = end, size = 0; while (start > 0 && end - start < 300 && size < 100000) size += D.output[--start][2].length;
+  if (start > 0) box.append(el("span", "c", "… earlier output hidden\n"));
+  for (const [step, stream, text] of D.output.slice(start, end)) { const s = el("span", (stream === "err" ? "err " : "") + (step === cur ? "cur" : "")); ansi(s, text); box.append(s); }
+  if (!end) box.append(el("span", "c", "Nothing printed yet."));
+  $("outScroll").scrollTop = 1e9;
+}
+
+/* ---------- one step ---------- */
+const time = ms => ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : ms >= 10 ? Math.round(ms) + " ms" : ms.toFixed(1) + " ms";
+const REF = /\$\{?([A-Za-z_]\w*|[1-9])/g;
+function go(i, scroll = true) {
+  cur = Math.max(0, Math.min(S.length - 1, i));
+  const s = S[cur], state = stateBefore(cur), next = s.n === undefined ? null : S[s.n];
+  const problems = D.findings.filter(f => f.step === cur);
+  openFile(s.f);
+  document.querySelectorAll(".ln.on").forEach(e => { e.classList.remove("on"); e.querySelector(".ghost")?.remove(); });
+  const row = s.trap && !s.fn ? null : lines[s.l];
+  if (row) {
+    row.classList.add("on");
+    const ghost = el("span", "ghost");
+    const known = [...new Set([...s.c.matchAll(REF)].map(m => /^\d$/.test(m[1]) ? "$" + m[1] : m[1]))]
+      .filter(k => has(state, k) || problems.some(p => p.kind === "empty" && p.message.includes("$" + k)))
+      .sort((a, b) => isVoid(state[b]) - isVoid(state[a]));
+    for (const key of known) {
+      const v = state[key], text = show(v);
+      ghost.append(key + " = ", el("span", isVoid(v) ? "none" : "", text.length > 48 ? text.slice(0, 47) + "…" : text), "   ");
+    }
+    if (known.length) row.lastChild.append(ghost);
+    if (scroll) { const box = $("source"), y = row.offsetTop - box.offsetTop; if (y < box.scrollTop + 60 || y > box.scrollTop + box.clientHeight - 80) box.scrollTop = y - box.clientHeight / 2; }
+  }
+
+  const now = $("now"); now.replaceChildren();
+  const pre = el("pre"); paint(pre, s.c); now.append(pre);
+  const facts = el("div", "facts");
+  if (s.s !== undefined) facts.append(el("span", "badge " + (s.s ? "bad" : "good"), "exit " + s.s));
+  if (s.ps) facts.append(el("span", "badge " + (s.ps.some(x => x) ? "bad" : "good"), "pipeline " + s.ps.join(" | ")));
+  if (s.ms !== undefined) facts.append(el("span", "", time(s.ms)));
+  facts.append(el("span", "", `line ${s.l}` + (s.fn && s.fn !== "source" ? ` in ${s.fn}()` : "") + (s.sub ? `, subshell ${s.sub}` : "")));
+  now.append(facts);
+  problems.forEach(p => now.append(el("div", "why", p.message.replace(/^(exit|part)/, w => w[0].toUpperCase() + w.slice(1)))));
+
+  const changed = next && next.v ? next.v : {}, gone = next && next.x ? next.x : [];
+  const box = $("vars"), top = box.scrollTop; box.replaceChildren();
+  const names = [...new Set([...Object.keys(changed), ...gone, ...Object.keys(state)])];
+  const rank = n => has(changed, n) || gone.includes(n) ? 0 : 1;
+  names.sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  for (const n of names) {
+    const isNew = has(changed, n), out = gone.includes(n), b = el("button", isNew || out ? "changed" : "");
+    b.append(el("span", "name", n));
+    const val = el("span", "val");
+    if (isNew || out) {
+      if (has(state, n)) val.append(el("del", "", show(state[n])), " → ");
+      val.append(out ? el("span", "void", "out of scope") : isVoid(changed[n]) ? el("span", "void", show(changed[n])) : show(changed[n]));
+    } else val.append(isVoid(state[n]) ? el("span", "void", show(state[n])) : show(state[n]));
+    b.append(val);
+    const w = lastWrite(cur, n);
+    b.title = w === undefined ? "Set before the script began" : `Last changed on line ${S[w].l}. Click to go there.`;
+    if (w !== undefined) b.onclick = () => go(w);
+    box.append(b);
+  }
+  if (!names.length) box.append(el("p", "hint", "The script has not set any variables yet."));
+  box.scrollTop = Object.keys(changed).length ? 0 : top;
+
+  drawOutput();
+  [...$("problems").children].forEach((b, k) => b.classList.toggle("on", D.findings[k].step === cur));
+  $("seek").value = cur;
+  $("seek").setAttribute("aria-valuetext", `step ${cur + 1}, line ${s.l}`);
+  $("clock").replaceChildren(el("b", "", cur + 1), ` / ${S.length}`, el("br"), "+" + (s.t / 1000).toFixed(3) + " s");
+  drawTrack();
+  try { history.replaceState(null, "", "#step=" + (cur + 1)); } catch { /* sandboxed */ }
+}
+
+/* ---------- timeline ---------- */
+const bad = new Set(D.findings.map(f => f.step)), wrote = new Set(D.output.map(o => o[0]));
+const deepest = Math.max(1, ...S.map(s => s.d + (s.sub ? 1 : 0)));
+function drawTrack() {
+  const c = $("track"), r = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext("2d");
+  c.width = w * r; c.height = h * r; g.scale(r, r);
+  const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+  const [rule, faint, dim, red, amber] = ["--rule", "--faint", "--dim", "--red", "--amber"].map(css);
+  const bw = w / S.length, gap = bw > 4 ? 1.5 : 0;
+  S.forEach((s, i) => {
+    const level = 10 + (h - 16) * (s.d + (s.sub ? 1 : 0)) / deepest;
+    g.fillStyle = bad.has(i) ? red : i <= cur ? dim : wrote.has(i) ? faint : rule;
+    const height = bad.has(i) ? h : level;
+    g.fillRect(i * bw, h - height, Math.max(bw - gap, bad.has(i) ? 2 : .5), height);
+  });
+  g.fillStyle = amber; g.fillRect(Math.min(cur * bw, w - 3), 0, Math.max(3, bw - gap), h);
+}
+
+/* ---------- controls ---------- */
+function play(on) {
+  clearInterval(timer); timer = null;
+  if (on) { if (cur === S.length - 1) go(0); timer = setInterval(() => cur < S.length - 1 ? go(cur + 1) : play(false), Math.max(30, Math.min(450, 24000 / S.length))); }
+  $("playIcon").setAttribute("d", on ? "M3 2h4v12H3zM9 2h4v12H9z" : "M4 2l10 6-10 6z");
+  $("bPlay").setAttribute("aria-label", on ? "Pause" : "Play");
+}
+const stops = [...bad].sort((a, b) => a - b);
+const act = {
+  back: () => go(cur - 1), next: () => go(cur + 1),
+  over: () => { let k = cur + 1; while (k < S.length - 1 && (S[k].d > S[cur].d || S[k].sub !== S[cur].sub)) k++; go(k); },
+  bug: () => { if (stops.length) go(stops.find(i => i > cur) ?? stops[0]); },
+  bugBack: () => { if (stops.length) go([...stops].reverse().find(i => i < cur) ?? stops[stops.length - 1]); },
+};
+$("bPrev").onclick = () => { play(false); act.back(); }; $("bNext").onclick = () => { play(false); act.next(); };
+$("bPlay").onclick = () => play(!timer); $("bBug").onclick = () => { play(false); act.bug(); };
+$("bBug").hidden = !stops.length; if (!stops.length) $("bBug").style.display = "none";
+$("seek").max = Math.max(0, S.length - 1);
+$("seek").oninput = e => { play(false); go(+e.target.value); };
+addEventListener("keydown", e => {
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const onButton = e.target.tagName === "BUTTON";
+  const run = { ArrowLeft: act.back, ArrowRight: e.shiftKey ? act.over : act.next, n: act.bug, N: act.bugBack, Home: () => go(0), End: () => go(S.length - 1) }[e.key];
+  if (run) { e.preventDefault(); play(false); run(); }
+  else if (e.key === " " && !onButton) { e.preventDefault(); play(!timer); }
+});
+addEventListener("resize", drawTrack);
+matchMedia("(prefers-color-scheme: light)").addEventListener("change", drawTrack);
+
+/* ---------- header ---------- */
+document.title = D.script.split("/").pop() + " · bashcam";
+$("name").textContent = [D.script, ...D.args].join(" ");
+$("exit").textContent = D.exit < 0 ? "killed by signal " + -D.exit : "exit " + D.exit;
+$("exit").classList.add(D.exit ? "bad" : "good");
+$("meta").textContent = [`${S.length} commands`, time(D.ms), new Date(D.started * 1000).toLocaleString(), D.truncated && "recording limit reached", D.redacted && "secrets masked"].filter(Boolean).join(" · ");
+if (D.findings.length) {
+  $("problemsTitle").textContent = D.findings.length === 1 ? "1 problem" : `${D.findings.length} problems`;
+  for (const f of D.findings) {
+    const b = el("button"), text = el("span");
+    text.append(f.message + (f.count > 1 ? ` (${f.count} times)` : ""), el("span", "cmd", f.cmd));
+    b.append(el("span", "where", "line " + S[f.step].l), text);
+    b.onclick = () => { play(false); go(f.step); };
+    $("problems").append(b);
+  }
+} else { $("problemsPanel").hidden = true; $("left").classList.add("clean"); }
+
+if (S.length) {
+  const wanted = /^#step=(\d+)$/.exec(location.hash);
+  go(wanted ? wanted[1] - 1 : D.findings.length ? D.findings[0].step : 0);
+} else $("source").append(el("p", "hint", "The script ended before it ran a single command."), el("pre", "hint", D.output.map(o => o[2]).join("")));
+</script>
+</body>
+</html>
