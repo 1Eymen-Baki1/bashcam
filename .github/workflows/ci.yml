@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.13" }
+          - { os: macos-latest, python: "3.13" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: Install a current Bash
+        if: runner.os == 'macOS'
+        run: brew install bash
+      - run: uv run --python ${{ matrix.python }} pytest
+
+  viewer:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run --with playwright playwright install --with-deps chromium
+      - run: uv run --with playwright pytest tests/test_viewer.py
+      - name: Record the example
+        run: uv run bashcam -o replay.html examples/deploy.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: replay
+          path: replay.html
